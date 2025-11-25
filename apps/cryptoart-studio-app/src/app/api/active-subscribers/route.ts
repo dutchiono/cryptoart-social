@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { hypersubCache } from '@repo/cache';
 
+// Ensure this route runs in Node.js runtime and isn't statically analyzed during build
+export const runtime = 'nodejs';
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const fid = searchParams.get('fid');
     const contractAddress = searchParams.get('contractAddress');
-    
+
     if (!fid) {
       return NextResponse.json(
         { error: 'FID parameter is required' },
@@ -25,7 +28,7 @@ export async function GET(request: NextRequest) {
     // Try to get from cache first (if contractAddress is provided)
     if (contractAddress) {
       const cachedSubscribers = await hypersubCache.getSubscribers(fidNumber, contractAddress);
-      
+
       if (cachedSubscribers) {
         console.log(`Returning cached subscribers for FID ${fid}, contract ${contractAddress} (${cachedSubscribers.length} subscribers)`);
         return NextResponse.json({ subscribers: cachedSubscribers });
@@ -53,7 +56,7 @@ export async function GET(request: NextRequest) {
     };
 
     const response = await fetch(url, options);
-    
+
     if (!response.ok) {
       const errorText = await response.text();
       console.error('Neynar API error details:', errorText);
@@ -61,19 +64,19 @@ export async function GET(request: NextRequest) {
     }
 
     const data = await response.json();
-    
+
     console.log('Raw API response - total subscribers:', data.subscribers?.length || 0);
     console.log('Contract address filter:', contractAddress);
-    
+
     // Filter subscribers by contract address if provided
     let filteredSubscribers = data.subscribers || [];
     if (contractAddress) {
       const beforeFilter = filteredSubscribers.length;
-      filteredSubscribers = filteredSubscribers.filter((subscriber: any) => 
+      filteredSubscribers = filteredSubscribers.filter((subscriber: any) =>
         subscriber.subscribed_to?.some((sub: any) => sub.contract_address === contractAddress)
       );
       console.log(`Filtered from ${beforeFilter} to ${filteredSubscribers.length} subscribers`);
-      
+
       // Log sample subscriber data structure for debugging
       if (filteredSubscribers.length > 0) {
         console.log('Sample filtered subscriber:', {

@@ -1,19 +1,31 @@
-import { 
-  getDatabase, 
-  subscriptionsCache, 
+import {
+  getDatabase,
+  subscriptionsCache,
   subscribersCache,
   eq,
   and,
   lt,
   type SubscriptionCacheData,
-  type SubscriberCacheData 
+  type SubscriberCacheData
 } from '@repo/db';
 
 export class HypersubCache {
   private _db: ReturnType<typeof getDatabase> | null = null;
 
+  /**
+   * Check if database is available (POSTGRES_URL is set)
+   */
+  private isDatabaseAvailable(): boolean {
+    return !!process.env.POSTGRES_URL;
+  }
+
   private get db() {
     if (!this._db) {
+      // Only initialize database if POSTGRES_URL is available
+      // During build time, this allows the code to load without errors
+      if (!this.isDatabaseAvailable()) {
+        return null as any; // Return null but typed to avoid breaking callers
+      }
       this._db = getDatabase();
     }
     return this._db;
@@ -24,9 +36,14 @@ export class HypersubCache {
    * Returns null if not found or expired (1 hour TTL)
    */
   async getSubscriptions(fid: number): Promise<SubscriptionCacheData[] | null> {
+    // If database is not available (e.g., during build), return null
+    if (!this.isDatabaseAvailable() || !this.db) {
+      return null;
+    }
+
     try {
       const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-      
+
       const result = await this.db
         .select()
         .from(subscriptionsCache)
@@ -55,6 +72,12 @@ export class HypersubCache {
    * Cache subscriptions for a user with 1 hour TTL
    */
   async setSubscriptions(fid: number, data: SubscriptionCacheData[]): Promise<void> {
+    // If database is not available (e.g., during build), silently skip caching
+    if (!this.isDatabaseAvailable() || !this.db) {
+      console.warn('Database not available, skipping cache write for subscriptions');
+      return;
+    }
+
     try {
       // First, delete any existing cache entries for this fid
       await this.db
@@ -81,6 +104,11 @@ export class HypersubCache {
    * Returns null if not found or expired (15 minutes TTL)
    */
   async getSubscribers(fid: number, contractAddress: string): Promise<SubscriberCacheData[] | null> {
+    // If database is not available (e.g., during build), return null
+    if (!this.isDatabaseAvailable() || !this.db) {
+      return null;
+    }
+
     try {
       const result = await this.db
         .select()
@@ -111,6 +139,12 @@ export class HypersubCache {
    * Cache subscribers for a specific subscription with 15 minute TTL
    */
   async setSubscribers(fid: number, contractAddress: string, data: SubscriberCacheData[]): Promise<void> {
+    // If database is not available (e.g., during build), silently skip caching
+    if (!this.isDatabaseAvailable() || !this.db) {
+      console.warn('Database not available, skipping cache write for subscribers');
+      return;
+    }
+
     try {
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes from now
 
@@ -143,6 +177,12 @@ export class HypersubCache {
    * Invalidate all subscription cache entries for a user
    */
   async invalidateSubscriptions(fid: number): Promise<void> {
+    // If database is not available (e.g., during build), silently skip
+    if (!this.isDatabaseAvailable() || !this.db) {
+      console.warn('Database not available, skipping cache invalidation for subscriptions');
+      return;
+    }
+
     try {
       await this.db
         .delete(subscriptionsCache)
@@ -158,6 +198,12 @@ export class HypersubCache {
    * If contractAddress is provided, only invalidate that specific contract
    */
   async invalidateSubscribers(fid: number, contractAddress?: string): Promise<void> {
+    // If database is not available (e.g., during build), silently skip
+    if (!this.isDatabaseAvailable() || !this.db) {
+      console.warn('Database not available, skipping cache invalidation for subscribers');
+      return;
+    }
+
     try {
       if (contractAddress) {
         await this.db
@@ -184,9 +230,15 @@ export class HypersubCache {
    * Should be called periodically to keep the database clean
    */
   async cleanupExpiredEntries(): Promise<void> {
+    // If database is not available (e.g., during build), silently skip
+    if (!this.isDatabaseAvailable() || !this.db) {
+      console.warn('Database not available, skipping cache cleanup');
+      return;
+    }
+
     try {
       const now = new Date();
-      
+
       // Delete expired subscriber cache entries
       await this.db
         .delete(subscribersCache)

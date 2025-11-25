@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { hypersubCache } from '@repo/cache';
 
+// Ensure this route runs in Node.js runtime and isn't statically analyzed during build
+export const runtime = 'nodejs';
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -23,7 +26,7 @@ export async function GET(request: NextRequest) {
 
     // Try to get from cache first
     const cachedSubscriptions = await hypersubCache.getSubscriptions(fidNumber);
-    
+
     if (cachedSubscriptions) {
       console.log(`Returning cached subscriptions for FID ${fid} (${cachedSubscriptions.length} subscriptions)`);
       return NextResponse.json({ subscriptions: cachedSubscriptions });
@@ -31,7 +34,7 @@ export async function GET(request: NextRequest) {
 
     // Cache miss - fetch from Neynar API
     console.log(`Cache miss for FID ${fid}, fetching from Neynar API`);
-    
+
     const apiKey = process.env.NEYNAR_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
